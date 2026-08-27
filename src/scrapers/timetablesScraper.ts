@@ -1,4 +1,4 @@
-import { load } from "cheerio"
+import { Cheerio, load } from "cheerio"
 import config from "../config"
 import { api } from "../lib/api"
 import { getInfos } from "../routes/info/handlers"
@@ -160,8 +160,14 @@ export async function scrapTimetable(id = "o12") {
     }
 
     const classroom = $(el).find(".s")
+
     if (classroom.length) {
-      classroomId = classroom.attr("href")!.replace(".html", "")
+      if (classroom.text() === "@") {
+        classroomId = "#"
+      } else {
+        classroomId = classroom.attr("href")!.replace(".html", "")
+      }
+      
       classroomShortname = classroom.text()
     }
 
@@ -197,84 +203,131 @@ export async function scrapTimetable(id = "o12") {
     }
 
     if (isDouble) {
-      const [firstClass, secondClass] = $(el).find("> span")
-
-      const firstClassEl = $(firstClass)
-      const secondClassEl = $(secondClass)
-
-      const firstClassName = firstClassEl.find("span.o").text()
-      const firstClassId = ""
-
-      const firstTeacher = firstClassEl.find("a.n").text()
-      const firstTeacherId = firstClassEl
-        .find("a.n")
-        .attr("href")!
-        .replace(".html", "")
-
-      const firstClassroom = firstClassEl.find("a.s").text()
-      const firstClassroomId = firstClassEl
-        .find("a.s")
-        .attr("href")!
-        .replace(".html", "")
-
-      const firstSubject = firstClassEl.find("span.p").text()
-
-      const secondClassName = secondClassEl.find("span.o").text()
-      const secondClassId = ""
-
-      const secondTeacher = secondClassEl.find("a.n").text()
-
-      const secondTeacherId = secondClassEl
-        .find("a.n")
-        .attr("href")!
-        .replace(".html", "")
-
-      const secondClassroom = secondClassEl.find("a.s").text()
-      const secondClassroomId = secondClassEl
-        .find("a.s")
-        .attr("href")!
-        .replace(".html", "")
-
-      const secondSubject = secondClassEl.find("span.p").text()
-
+      const [firstClass, secondClass] = $(el).find("> span");
+    
+      const parseClass = (
+        classEl: Cheerio<any>,
+        group: "1/2" | "2/2",
+      ) => {
+        const pElements = classEl.find("span.p");
+    
+        /*
+         * SUBJECT + CLASS
+         *
+         * Standard:
+         * <span class="p">PrDoT apkWEB-1/2</span>
+         *
+         * Special:
+         * <span class="p">p. sam - war</span>-2/2
+         * <span class="p">#1ab</span>
+         */
+    
+        const firstP = pElements.first();
+        const firstPText = firstP.text().trim();
+    
+        let subject = firstPText;
+        let className = firstPText;
+    
+        // Sprawdzamy, czy mamy specjalny przypadek:
+        // grupa znajduje się poza span.p
+        const fullText = classEl.text().trim();
+        const groupSuffix = `-${group}`;
+    
+        if (
+          firstP.length &&
+          !firstPText.endsWith(groupSuffix) &&
+          fullText.includes(groupSuffix)
+        ) {
+          // np. "p. sam - war"
+          subject = firstPText;
+    
+          // np. "p. sam - war-2/2"
+          className = `${firstPText}${groupSuffix}`;
+        } else if (firstPText.endsWith(groupSuffix)) {
+          // Standardowy przypadek:
+          // "PrDoT apkWEB-1/2"
+    
+          subject = firstPText.slice(0, -groupSuffix.length).trim();
+          className = firstPText;
+        }
+    
+        /*
+         * TEACHER
+         */
+    
+        const teacherEl = classEl.find("a.n").first();
+    
+        let teacher = "#";
+        let teacherId = "#";
+    
+        if (teacherEl.length) {
+          teacher = teacherEl.text().trim();
+    
+          const href = teacherEl.attr("href");
+    
+          if (href) {
+            teacherId = href.replace(".html", "");
+          }
+        } else {
+          /*
+           * Special case:
+           *
+           * <span class="p">p. sam - war</span>-2/2
+           * <span class="p">#1ab</span>
+           * <a class="s">D26</a>
+           *
+           * Drugie span.p jest nauczycielem.
+           */
+          const secondP = pElements.eq(1);
+    
+          if (secondP.length) {
+            teacher = secondP.text().trim();
+          }
+        }
+    
+        /*
+         * CLASSROOM
+         */
+    
+        const classroomEl = classEl.find("a.s").first();
+    
+        let classroom = "#";
+        let classroomId = "#";
+    
+        if (classroomEl.length) {
+          classroom = classroomEl.text().trim();
+    
+          const href = classroomEl.attr("href");
+    
+          if (href) {
+            classroomId = href.replace(".html", "");
+          }
+        }
+    
+        return {
+          class: {
+            id: "#",
+            group,
+            shortname: className,
+          },
+          classroom: {
+            id: classroomId,
+            shortname: classroom,
+          },
+          teacher: {
+            id: teacherId,
+            shortname: teacher,
+          },
+          subject: {
+            name: subject,
+          },
+        };
+      };
+    
       lesson.classes = [
-        {
-          class: {
-            id: firstClassId,
-            group: "1/2",
-            shortname: firstClassName,
-          },
-          classroom: {
-            id: firstClassroomId,
-            shortname: firstClassroom,
-          },
-          teacher: {
-            id: firstTeacherId,
-            shortname: firstTeacher,
-          },
-          subject: {
-            name: firstSubject,
-          },
-        },
-        {
-          class: {
-            id: secondClassId,
-            group: "2/2",
-            shortname: secondClassName,
-          },
-          classroom: {
-            id: secondClassroomId,
-            shortname: secondClassroom,
-          },
-          teacher: {
-            id: secondTeacherId,
-            shortname: secondTeacher,
-          },
-          subject: {
-            name: secondSubject,
-          },
-        },
-      ]
+        parseClass($(firstClass), "1/2"),
+        parseClass($(secondClass), "2/2"),
+      ];
     }
 
     switch (i % 5) {
