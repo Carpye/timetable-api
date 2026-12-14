@@ -1,5 +1,5 @@
 # Use the official Bun image
-FROM oven/bun:latest
+FROM oven/bun:1.4.0
 
 # Set the working directory inside the container
 WORKDIR /app
@@ -8,7 +8,7 @@ WORKDIR /app
 COPY package.json bun.lockb /app/
 
 # Install dependencies using Bun
-RUN bun install
+RUN bun install --frozen-lockfile --production
 
 # Copy the rest of the application code to the container
 COPY . /app
@@ -20,4 +20,4 @@ VOLUME /app/src/parsed
 EXPOSE 5678
 
 # Start the application
-CMD ["bun", "start"]
+CMD ["bun", "."]

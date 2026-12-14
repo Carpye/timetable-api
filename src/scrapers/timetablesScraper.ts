@@ -6,6 +6,7 @@ import { getName } from "../routes/names/handlers"
 import { Lesson, Timetable } from "../types"
 import chalk from "chalk"
 import { scraperLog } from "../lib/console"
+import { writeJson } from "../lib/utils"
 
 /*
   ! DISCLAIMER !
@@ -18,7 +19,7 @@ import { scraperLog } from "../lib/console"
 export async function scrapeTimetables() {
   const infos = await getInfos()
 
-  const timetables = []
+  const timetables: Timetable[] = []
 
   const start = Date.now()
 
@@ -26,6 +27,13 @@ export async function scrapeTimetables() {
 
   for (const info of infos) {
     const timetable = await scrapTimetable(info.id)
+    if (!timetable) {
+      console.warn(
+        scraperLog,
+        chalk.yellow(`No response for ${info.id}, keeping the previous data`)
+      )
+      return
+    }
     timetables.push(timetable)
   }
 
@@ -40,7 +48,7 @@ export async function scrapeTimetables() {
     chalk.blueBright(`[${new Date().toLocaleTimeString()}]`)
   )
 
-  Bun.write("./src/parsed/timetables.json", JSON.stringify(timetables))
+  await writeJson("./src/parsed/timetables.json", timetables)
 
   return true
 }

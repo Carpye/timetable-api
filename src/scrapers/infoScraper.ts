@@ -2,7 +2,7 @@ import { load } from "cheerio"
 import config from "../config"
 import { api } from "../lib/api"
 import chalk from "chalk"
-import { getAbsoluteFilePath } from "../lib/utils"
+import { writeJson } from "../lib/utils"
 import { scraperLog } from "../lib/console"
 
 export async function scrapeInfos() {
@@ -15,6 +15,14 @@ export async function scrapeInfos() {
   for (const id of ids) {
     const { data: html } = await api.get(`${config.timetablesUrl}/${id}.html`)
 
+    if (!html) {
+      console.warn(
+        scraperLog,
+        chalk.yellow(`No response for ${id}, keeping the previous data`)
+      )
+      return
+    }
+
     const $ = load(html)
     const name = $("span.tytulnapis").text()
     infos.push({
@@ -23,7 +31,7 @@ export async function scrapeInfos() {
     })
   }
 
-  Bun.write("./src/parsed/infos.json", JSON.stringify(infos, null, 2))
+  await writeJson("./src/parsed/infos.json", infos, 2)
 
   console.log(
     scraperLog,

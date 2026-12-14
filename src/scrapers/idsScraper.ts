@@ -4,6 +4,7 @@ import { api } from "../lib/api"
 import chalk from "chalk"
 import { scraperLog } from "../lib/console"
 import axios from "axios"
+import { writeJson } from "../lib/utils"
 
 export async function scrapeIds() {
   console.log(scraperLog, chalk.greenBright("Scraping ids..."))
@@ -32,7 +33,15 @@ export async function scrapeIds() {
       })
       .filter(Boolean)
 
-    await Bun.write("./src/parsed/ids.json", JSON.stringify(list, null, 2))
+    if (!list.length) {
+      console.warn(
+        scraperLog,
+        chalk.yellow("No timetables on the list, keeping the previous data")
+      )
+      return
+    }
+
+    await writeJson("./src/parsed/ids.json", list, 2)
 
     console.log(
       scraperLog,

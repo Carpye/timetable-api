@@ -19,6 +19,7 @@ if (process.env.LOGIN && process.env.PASSWORD) {
 export const api = axios.create({
   baseURL: config.timetablesUrl,
   headers,
+  timeout: 15_000,
 })
 
 api.interceptors.request.use((config) => {

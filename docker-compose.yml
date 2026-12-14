@@ -1,15 +1,39 @@
-version: "3.8"
-
 services:
   elektronik-timetable-api:
-    container_name: 'elektronik-timetable-api'
+    container_name: elektronik-timetable-api
     build: .
+    # Bez tego kontener nie wraca po restarcie Dockera (np. po apt upgrade).
+    restart: unless-stopped
+    env_file:
+      - .env
+    # Tylko localhost: ruch z zewnątrz idzie przez nginx.
     ports:
-      - "5678:5678"
+      - "127.0.0.1:5678:5678"
     volumes:
       - ./src/parsed:/app/src/parsed
     networks:
       - timetable-api
+    healthcheck:
+      test:
+        - CMD
+        - bun
+        - -e
+        - "const r = await fetch('http://127.0.0.1:5678/'); process.exit(r.ok ? 0 : 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 2s
+    # Przekazuje sygnały, dzięki czemu kontener zatrzymuje się od razu.
+    init: true
+    # Bun przy zatrzymywaniu zrzucał do kontenera 1 GB pamięci (core.1).
+    ulimits:
+      core: 0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
 networks:
   timetable-api:
